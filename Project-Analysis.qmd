@@ -15,6 +15,7 @@ library(glmnet)
 library(doParallel)
 library(plotly)
 library(caret)
+library(kableExtra)
 registerDoParallel(cores = detectCores() - 6)
 
 data <- read_sav("data/data.sav")
@@ -48,7 +49,7 @@ X <- cleaned_data |>
     select(!nfc_group)
 y <- cleaned_data |> 
     select(nfc_group) |> 
-    mutate(nfc_group = ifelse(nfc_group == 1, 1, 0)) # 1 is now "Unmet Need", 0 is "Met Need"
+    mutate(nfc_group = ifelse(nfc_group == 1, 1, 0)) # 1 is now "Unmet Need", 0 is "No Need"
 
 cv_lasso <- cv.glmnet(as.matrix(X), as.matrix(y), family = "binomial", nfolds = 20,
                       nlambda = 200, standardize = F, parallel = T, alpha = 1,
@@ -57,7 +58,11 @@ cv_lasso <- cv.glmnet(as.matrix(X), as.matrix(y), family = "binomial", nfolds = 
 
 best <- glmnet(as.matrix(X), as.matrix(y), family = "binomial", alpha = 1, 
              lambda = cv_lasso$lambda.1se, type.measure = "auc", standardize = F)
-coef(best)
+coef(best) |> 
+    as.matrix() |> 
+    data.frame() |> 
+    kbl(digits = 3) |> 
+    kable_styling()
 ```
 The final variables we found significant were bdi5r, bdi17r, and the standardized age screening variable.
 
@@ -65,7 +70,9 @@ The final variables we found significant were bdi5r, bdi17r, and the standardize
 ### Checking multicollinearity
 
 ```{r}
-cor(cleaned_data[, c(6, 18, 23)]) # luckily, not much multicollinearity among the 3 variables we have remaining
+cor(cleaned_data[, c(6, 18, 23)]) |> # luckily, not much multicollinearity among the 3 variables we have remaining
+    kbl(digits = 4) |> 
+    kable_styling()
 ```
 
 ### Checking metrics
@@ -96,7 +103,8 @@ train_model <- glmnet(as.matrix(X_train), as.matrix(y_train), family = "binomial
 
 confusion.glmnet(train_model, newx = as.matrix(X_test), newy = as.matrix(y_test))
 ```
-All the model seems to do is predict "Met Need" for both groups, which is possibly due to the class imbalance.
+
+All the model seems to do is predict "No Need" for both groups, which is possibly due to the class imbalance.
 We still get an accuracy of about 66% due to this.
 
 ## Compare all questions vs. the 3 variables chosen
@@ -105,9 +113,6 @@ all_data <- data |>
     drop_na(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
     select(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
     filter(nfc_group %in% c("2", "1")) |> # 2 is no need, 1 is unmet need 
-    # but why only filter out these two groups??? oh for the logistic regression this is the response...
-    # caption says 395 subset of people but dropping NAs removes a portion (9 people)
-    # drop_na() |> 
     mutate(nfc_group = as_factor(nfc_group),
            nfc_group = relevel(nfc_group, ref = "No need"),
            gender = as_factor(gender))
@@ -127,7 +132,9 @@ quick_test <- glm(nfc_group ~ bdi5r + bdi17r + Zage_screening, data = mini_data,
                   family = "binomial")
 
 
-anova(quick_test, all_test)
+anova(quick_test, all_test) |> 
+    kbl() |> 
+    kable_styling()
 ```
 
 P-value = 0.2 about so little evidence the more complex model is significantly better
@@ -153,8 +160,14 @@ scores |>
     ggplot(aes(x = X2, y = X1)) +
     geom_line() +
     geom_point() +
-    labs(x = "k Clusters", y = "Silhouette Score") +
-    theme_minimal()
+    labs(x = "k Clusters", y = "Silhouette Score", 
+         caption = "Note that only the SCALED data with the 21 questions
+                    was used for clustering in order to purely separate questions") +
+    theme_minimal() +
+    ggtitle("Silhouette Score by k using Hierarchical Clustering (Complete Linkage)") +
+    geom_vline(xintercept = 2, alpha = 0.4, color = "blue") +
+    scale_x_continuous(breaks = c(1:10)) +
+    theme(panel.grid.minor.x = element_blank())
 
 two_clusters <- cutree(hier_clustering, k = 2)
 

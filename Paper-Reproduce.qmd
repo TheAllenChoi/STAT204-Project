@@ -10,6 +10,7 @@ library(haven)
 library(car)
 library(glmnet)
 library(doParallel)
+library(kableExtra)
 registerDoParallel(cores = detectCores() - 6)
 
 data <- read_sav("data/data.sav")
@@ -31,7 +32,9 @@ paper_model <- glm(nfc_group ~ Zage_screening + gender + Zdcog_ti * Zdsom_ti, fa
 
 summary(paper_model)
 
-Anova(paper_model, test.statistic = "Wald") # Wald test for coefficients
+Anova(paper_model, test.statistic = "Wald") |> 
+    kbl(digits = 3) |> 
+    kable_styling() # Wald test for coefficients
 ```
 
 The p-values mostly match to the coefficients in the paper. There are slight differences that is likely due to dataset inconsistencies (explored further in the quarto doc) or the due to the difference in software used (SPSS vs. R)
@@ -48,7 +51,9 @@ biplot(prcomp(questions), scale = 0,
 
 screeplot(prcomp(questions))
 
-prcomp(questions)$rotation[, 1:2]
+prcomp(questions)$rotation[, 1:2] |> 
+    kbl(digits = 2) |> 
+    kable_styling()
 ```
 
 BDI-II (17) is irritability
@@ -108,10 +113,14 @@ data |>
 
 ```{r}
 data |> 
-    summarize(mean_Zdcog_ti = mean(Zdcog_ti, na.rm = T),
-              sd_Zdcog_ti = sd(Zdcog_ti, na.rm = T),
-              mean_Zdsom_ti = mean(Zdsom_ti, na.rm = T),
-              sd_Zdsom_ti = sd(Zdsom_ti, na.rm = T))
+    summarize(mean_Z_cog = mean(Zdcog_ti, na.rm = T),
+              sd_Z_cog = sd(Zdcog_ti, na.rm = T),
+              mean_Z_som = mean(Zdsom_ti, na.rm = T),
+              sd_Z_som = sd(Zdsom_ti, na.rm = T),
+              mean_Z_age = mean(Zage_screening, na.rm = T),
+              sd_Z_age = sd(Zage_screening, na.rm = T)) |> 
+    kbl(digits = 4) |> 
+    kable_styling()
 
 data |> 
     filter(nfc_group %in% c(1, 2)) |> 
@@ -154,6 +163,8 @@ After dropping the NAs in the total_bdi, the sums equal what we manually calcula
 ```{r}
 data |> 
     select(respondentnr, age_screening, Zage_screening, Zdcog_ti, Zdsom_ti, nfc_group) |> 
-    filter(is.na(Zage_screening))
+    filter(is.na(Zage_screening)) |> 
+    kbl(digits = 3) |> 
+    kable_styling()
 
 ```
