@@ -6,106 +6,36 @@ embed-resources: true
 
 ---
 
-
+## Read in Data and load Libraries
 ```{r}
 library(tidyverse)
 library(haven)
 library(car)
 library(glmnet)
 library(doParallel)
+library(plotly)
+library(caret)
 registerDoParallel(cores = detectCores() - 6)
 
 data <- read_sav("data/data.sav")
+```
 
+## Run Model used in Paper for Later Comparison
+```{r}
 subset <- data |> 
     select(Zage_screening, gender, Zdcog_ti, Zdsom_ti, nfc_group) |> 
     filter(nfc_group %in% c("2", "1")) |> # 2 is no need, 1 is unmet need 
     # but why only filter out these two groups??? oh for the logistic regression this is the response...
-    # caption says 395 subset of people but dropping NAs removes a portion (9 people)
+    # caption says 395 subset of people but dropping NAs removes a portion
     drop_na() |> 
     mutate(nfc_group = as_factor(nfc_group),
            nfc_group = relevel(nfc_group, ref = "No need"),
            gender = as_factor(gender))
 
-# data |> 
-#     select(nfc_group)
-
 paper_model <- glm(nfc_group ~ Zage_screening + gender + Zdcog_ti * Zdsom_ti, family = "binomial", data = subset)
-
-summary(paper_model)
-
-Anova(paper_model, test.statistic = "Wald") # this is what the paper has
-
-# Prefer this
-# Anova(paper_model, test.statistic = "LR")
 ```
 
-## Paper Investigation
-
-```{r}
-test <- data |> 
-    select(bdi1r:bdi21r, dcog_ti, dsom_ti, Zdsom_ti, Zdcog_ti, nfc_group, Zage_screening, gender) |> 
-    filter(nfc_group %in% c("2", "1")) |> 
-    rowwise() |> 
-    mutate(sum_dcog = sum(c_across(bdi1r:bdi14r), na.rm = T),
-           sum_dsom = sum(c_across(bdi15r:bdi21r), na.rm = T)) |> 
-    ungroup() |> 
-    mutate(zsum_dcog = scale(sum_dcog),
-           zsum_dsom = scale(sum_dsom)) |> 
-    mutate(nfc_group = as_factor(nfc_group),
-           nfc_group = relevel(nfc_group, ref = "No need"),
-           gender = as_factor(gender))
-
-    # filter(!(Zdsom_ti == zsum_dsom))
-
-paper_model <- glm(nfc_group ~ Zage_screening + gender + zsum_dcog * zsum_dsom, family = "binomial", data = test)
-
-summary(paper_model)
-
-Anova(paper_model, test.statistic = "Wald") # this is what the paper has
-```
-
-Weird anomalies with the dataset:
-1. Missing values in the ZAge_Screening variable, when there are no missing values in the age screening variable
-
-```{r}
-no_subset <- data |> 
-    filter(nfc_group %in% c(1, 2)) |> 
-    select(bdi1r:bdi21r) |> 
-    drop_na()
-
-biplot(prcomp(no_subset), scale = 0,
-       cex = 0.8)
-
-screeplot(prcomp(no_subset))
-
-prcomp(no_subset)
-
-
-no_need_subset <- data |> 
-    filter(nfc_group %in% c(2)) |> 
-    select(bdi1r:bdi21r) |> 
-    drop_na()
-
-plot(
-prcomp(no_need_subset)$x[, 1],
-prcomp(no_need_subset)$x[, 2]
-)
-
-unmet_need_subset <- data |> 
-    filter(nfc_group %in% c(1)) |> 
-    select(bdi1r:bdi21r) |> 
-    drop_na()
-
-biplot(prcomp(no_need_subset), scale = 0,
-       cex = 0.8)
-
-biplot(prcomp(unmet_need_subset), scale = 0,
-       cex = 0.8)
-
-screeplot(prcomp(unmet_need_subset))
-```
-
+## Penalized Logistic Regression to Maximize ROC-AUC
 ```{r}
 set.seed(204)
 cleaned_data <- data |> 
@@ -118,7 +48,7 @@ X <- cleaned_data |>
     select(!nfc_group)
 y <- cleaned_data |> 
     select(nfc_group) |> 
-    mutate(nfc_group = ifelse(nfc_group == 1, 1, 0))
+    mutate(nfc_group = ifelse(nfc_group == 1, 1, 0)) # 1 is now "Unmet Need", 0 is "Met Need"
 
 cv_lasso <- cv.glmnet(as.matrix(X), as.matrix(y), family = "binomial", nfolds = 20,
                       nlambda = 200, standardize = F, parallel = T, alpha = 1,
@@ -128,11 +58,46 @@ cv_lasso <- cv.glmnet(as.matrix(X), as.matrix(y), family = "binomial", nfolds = 
 best <- glmnet(as.matrix(X), as.matrix(y), family = "binomial", alpha = 1, 
              lambda = cv_lasso$lambda.1se, type.measure = "auc", standardize = F)
 coef(best)
-
-plot(cv_lasso)
-
-plot(best)
 ```
+The final variables we found significant were bdi5r, bdi17r, and the standardized age screening variable.
+
+## Validating the model 
+### Checking multicollinearity
+
+```{r}
+cor(cleaned_data[, c(6, 18, 23)]) # luckily, not much multicollinearity among the 3 variables we have remaining
+```
+
+### Checking metrics
+
+```{r}
+set.seed(204)
+indices <- sample(1:nrow(cleaned_data), round(0.2 * nrow(cleaned_data)))
+
+test_set <- cleaned_data[indices, ]
+train_set <- cleaned_data[-indices, ]
+
+X_train <- train_set |> 
+    select(!nfc_group)
+
+X_test <- test_set |> 
+    select(!nfc_group)
+
+y_train <- train_set |> 
+    select(nfc_group) |> 
+    mutate(nfc_group = ifelse(nfc_group == 1, 1, 0))
+
+y_test <- test_set |> 
+    select(nfc_group) |> 
+    mutate(nfc_group = ifelse(nfc_group == 1, 1, 0))
+
+train_model <- glmnet(as.matrix(X_train), as.matrix(y_train), family = "binomial", alpha = 1, 
+             lambda = cv_lasso$lambda.1se, type.measure = "auc", standardize = F)
+
+confusion.glmnet(train_model, newx = as.matrix(X_test), newy = as.matrix(y_test))
+```
+All the model seems to do is predict "Met Need" for both groups, which is possibly due to the class imbalance.
+We still get an accuracy of about 66% due to this.
 
 ## Compare all questions vs. the 3 variables chosen
 ```{r}
@@ -150,10 +115,7 @@ all_data <- data |>
 mini_data <- data |> 
     drop_na(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
     select(Zage_screening, gender, bdi5r, bdi17r, nfc_group) |> 
-    filter(nfc_group %in% c("2", "1")) |> # 2 is no need, 1 is unmet need 
-    # but why only filter out these two groups??? oh for the logistic regression this is the response...
-    # caption says 395 subset of people but dropping NAs removes a portion (9 people)
-    # drop_na() |> 
+    filter(nfc_group %in% c("2", "1")) |> 
     mutate(nfc_group = as_factor(nfc_group),
            nfc_group = relevel(nfc_group, ref = "No need"),
            gender = as_factor(gender))
@@ -169,3 +131,40 @@ anova(quick_test, all_test)
 ```
 
 P-value = 0.2 about so little evidence the more complex model is significantly better
+
+## Searching for Clusters
+```{r}
+# Select only the questions
+question_data <- data |> 
+    select(bdi1r:bdi21r) |> 
+    drop_na()
+
+hier_clustering <- hclust(dist(scale(question_data)), method = "complete")
+plot(hier_clustering)
+
+scores <- lapply(c(2:10), function(i) {
+    silhouette <- cluster::silhouette(cutree(hier_clustering, k = i), dist(scale(question_data)))
+    return(c(summary(silhouette)$avg.width, i))
+})
+
+scores |> 
+    reduce(rbind) |> 
+    data.frame() |> 
+    ggplot(aes(x = X2, y = X1)) +
+    geom_line() +
+    geom_point() +
+    labs(x = "k Clusters", y = "Silhouette Score") +
+    theme_minimal()
+
+two_clusters <- cutree(hier_clustering, k = 2)
+
+pcas <- prcomp(question_data)
+
+pca_data <- pcas$x |> 
+    data.frame() |> 
+    select(PC1:PC3) |> 
+    cbind(two_clusters)
+
+plot_ly(pca_data, x = ~PC1, y = ~PC2, z = ~PC3, color = ~factor(two_clusters)) |> 
+    add_markers()
+```
