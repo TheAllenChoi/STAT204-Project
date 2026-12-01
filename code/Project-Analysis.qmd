@@ -16,9 +16,13 @@ library(doParallel)
 library(plotly)
 library(caret)
 library(kableExtra)
+library(here)
+library(cluster)
+
+# uses more threads so the cross-validation for lambda goes faster
 registerDoParallel(cores = detectCores() - 6)
 
-data <- read_sav("data/data.sav")
+data <- read_sav(here("data/data.sav"))
 ```
 
 ## Run Model used in Paper for Later Comparison
@@ -38,6 +42,7 @@ paper_model <- glm(nfc_group ~ Zage_screening + gender + Zdcog_ti * Zdsom_ti, fa
 
 ## Penalized Logistic Regression to Maximize ROC-AUC
 ```{r}
+# set seed for reproducibility
 set.seed(204)
 cleaned_data <- data |> 
     filter(nfc_group %in% c(1, 2)) |> 
@@ -45,31 +50,36 @@ cleaned_data <- data |>
     select(nfc_group, bdi1r:bdi21r, Zage_screening, gender) |> 
     drop_na()
 
+# separate into X and Y for glmnet
 X <- cleaned_data |> 
     select(!nfc_group)
 y <- cleaned_data |> 
     select(nfc_group) |> 
     mutate(nfc_group = ifelse(nfc_group == 1, 1, 0)) # 1 is now "Unmet Need", 0 is "No Need"
 
+# finds the "best" lambda using 1sd rule using cross-validation 
 cv_lasso <- cv.glmnet(as.matrix(X), as.matrix(y), family = "binomial", nfolds = 20,
                       nlambda = 200, standardize = F, parallel = T, alpha = 1,
                       type.measure = "auc")
 
-
-best <- glmnet(as.matrix(X), as.matrix(y), family = "binomial", alpha = 1, 
+# fits the best model using lambda found in previous part
+best_model <- glmnet(as.matrix(X), as.matrix(y), family = "binomial", alpha = 1, 
              lambda = cv_lasso$lambda.1se, type.measure = "auc", standardize = F)
-coef(best) |> 
+
+coef(best_model) |> 
     as.matrix() |> 
     data.frame() |> 
     kbl(digits = 3) |> 
     kable_styling()
 ```
+
 The final variables we found significant were bdi5r, bdi17r, and the standardized age screening variable.
 
 ## Validating the model 
 ### Checking multicollinearity
 
 ```{r}
+# generates the correlation between the variables left after regularization
 cor(cleaned_data[, c(6, 18, 23)]) |> # luckily, not much multicollinearity among the 3 variables we have remaining
     kbl(digits = 4) |> 
     kable_styling()
@@ -78,9 +88,14 @@ cor(cleaned_data[, c(6, 18, 23)]) |> # luckily, not much multicollinearity among
 ### Checking metrics
 
 ```{r}
+# set seed for reproducibility
 set.seed(204)
+
+# leave 20% for test set and 80% for train set
 indices <- sample(1:nrow(cleaned_data), round(0.2 * nrow(cleaned_data)))
 
+
+# separate X and Y into train and test set
 test_set <- cleaned_data[indices, ]
 train_set <- cleaned_data[-indices, ]
 
@@ -98,9 +113,11 @@ y_test <- test_set |>
     select(nfc_group) |> 
     mutate(nfc_group = ifelse(nfc_group == 1, 1, 0))
 
+# fits the model using the best lambda found in previous section using only train data
 train_model <- glmnet(as.matrix(X_train), as.matrix(y_train), family = "binomial", alpha = 1, 
              lambda = cv_lasso$lambda.1se, type.measure = "auc", standardize = F)
 
+# evaluate the model using test data and the trained model
 confusion.glmnet(train_model, newx = as.matrix(X_test), newy = as.matrix(y_test))
 ```
 
@@ -109,7 +126,8 @@ We still get an accuracy of about 66% due to this.
 
 ## Compare all questions vs. the 3 variables chosen
 ```{r}
-all_data <- data |> 
+# subset and clean question data
+full_data <- data |> 
     drop_na(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
     select(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
     filter(nfc_group %in% c("2", "1")) |> # 2 is no need, 1 is unmet need 
@@ -117,21 +135,15 @@ all_data <- data |>
            nfc_group = relevel(nfc_group, ref = "No need"),
            gender = as_factor(gender))
 
-mini_data <- data |> 
-    drop_na(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
-    select(Zage_screening, gender, bdi5r, bdi17r, nfc_group) |> 
-    filter(nfc_group %in% c("2", "1")) |> 
-    mutate(nfc_group = as_factor(nfc_group),
-           nfc_group = relevel(nfc_group, ref = "No need"),
-           gender = as_factor(gender))
-
-all_test <- glm(nfc_group ~ ., data = all_data,
+# make a model with every single variable included
+full_model <- glm(nfc_group ~ ., data = full_data,
                   family = "binomial")
 
-quick_test <- glm(nfc_group ~ bdi5r + bdi17r + Zage_screening, data = mini_data,
-                  family = "binomial")
+# make a model with only bdi5r, bdi17r, and standardized age 
+reduced_model <- glm(nfc_group ~ bdi5r + bdi17r + Zage_screening, data = full_data,
+                     family = "binomial")
 
-
+# test whether full model performs significantly better than reduced model
 anova(quick_test, all_test) |> 
     kbl() |> 
     kable_styling()
@@ -146,14 +158,17 @@ question_data <- data |>
     select(bdi1r:bdi21r) |> 
     drop_na()
 
+# plot dendrogram of hierarchichal clustering
 hier_clustering <- hclust(dist(scale(question_data)), method = "complete")
 plot(hier_clustering)
 
+# generate silhouette score for every k
 scores <- lapply(c(2:10), function(i) {
-    silhouette <- cluster::silhouette(cutree(hier_clustering, k = i), dist(scale(question_data)))
+    silhouette <- silhouette(cutree(hier_clustering, k = i), dist(scale(question_data)))
     return(c(summary(silhouette)$avg.width, i))
 })
 
+# generate plot for silhouette scores across k
 scores |> 
     reduce(rbind) |> 
     data.frame() |> 
@@ -169,15 +184,19 @@ scores |>
     scale_x_continuous(breaks = c(1:10)) +
     theme(panel.grid.minor.x = element_blank())
 
+# create clusters where k = 2 for hierarchical clustering
 two_clusters <- cutree(hier_clustering, k = 2)
 
+# get PCs from the question data
 pcas <- prcomp(question_data)
 
+# extract just the first three PCAs and attach cluster assignments
 pca_data <- pcas$x |> 
     data.frame() |> 
     select(PC1:PC3) |> 
     cbind(two_clusters)
 
+# plot 3D view of the first three PCs across different clusters
 plot_ly(pca_data, x = ~PC1, y = ~PC2, z = ~PC3, color = ~factor(two_clusters)) |> 
     add_markers()
 ```
