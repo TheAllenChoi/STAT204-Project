@@ -394,6 +394,8 @@ for the analysis.
 
 \section{Methods}\label{methods}
 
+\subsection{Model used in Paper}\label{model-used-in-paper}
+
 The main model used in the paper was a logistic regression model, where:
 \[
 \begin{aligned}
@@ -406,6 +408,8 @@ last 7 questions (Items 15-21). The original paper finds that the
 Cognitive variable is statistically significant at a p-value = 0.001,
 while the Somatic Domain variable is not statistically significant at a
 p-value = 0.4.
+
+\subsection{Paper Extension}\label{paper-extension}
 
 I propose two alternative approaches to the paper's original logistic
 model. The first approach is a penalized logistic regression model
@@ -435,6 +439,17 @@ For the clustering approach, I plan to use hierarchical clustering with
 complete linkage to allow for more flexibility for the model to find
 clusters, and I plan to use PCA to visualize the clustering structure
 this method finds.
+
+\subsection{Software and R Packages
+Used}\label{software-and-r-packages-used}
+
+I used the \citep{R:R:2026} software along with many various packages to
+run this analysis. The packages are: tidyverse
+\citep{tidyverse:hadley:2019}, haven \citep{haven:hadley:2025}, car
+\citep{car:john:2019}, doParalell \citep{doparallel:steve:2022}, caret
+\citep{caret:kuhn:2008}, kableExtra \citep{kableExtra:hao:2026}, here
+\citep{here:kirill:2025}, cluster \citep{cluster:martin:2026}, and
+patchwork \citep{patchwork:thomas:2025}.
 
 \section{Results}\label{results}
 
@@ -602,55 +617,70 @@ the model just predicting the majority class.
 
 \subsection{Clustering}\label{clustering}
 
-\begin{figure}
-
-\begin{minipage}[t]{0.50\linewidth}
-
 \begin{figure}[H]
 
 {\centering \pandocbounded{\includegraphics[keepaspectratio]{Final-Project-Report_files/figure-pdf/unnamed-chunk-9-1.pdf}}
 
 }
 
-\subcaption{Checking Multicollinearity among Remaining Variables}
+\caption{Silhouette Scores across k Clusters using Hierarchical
+Clustering (Complete Linkage) with Principal Components Plotted by
+Cluster Assignments}
 
 \end{figure}%
 
-\end{minipage}%
-%
-\begin{minipage}[t]{0.50\linewidth}
-
-\begin{figure}[H]
-
-{\centering \pandocbounded{\includegraphics[keepaspectratio]{Final-Project-Report_files/figure-pdf/unnamed-chunk-9-2.pdf}}
-
-}
-
-\subcaption{Checking Multicollinearity among Remaining Variables}
-
-\end{figure}%
-
-\end{minipage}%
-\newline
-\begin{minipage}[t]{0.50\linewidth}
-
-\begin{figure}[H]
-
-{\centering \pandocbounded{\includegraphics[keepaspectratio]{Final-Project-Report_files/figure-pdf/unnamed-chunk-9-3.pdf}}
-
-}
-
-\subcaption{Checking Multicollinearity among Remaining Variables}
-
-\end{figure}%
-
-\end{minipage}%
-
-\end{figure}%
+I used hierarchichal clustering with complete linkage to divide up the
+questions into an appropriate number of clusters, and using the
+Silhouette Score and dendrogram found that 2 clusters was appropriate
+for this model (Figure 2). Since PC1 was negative on every question,
+looking at the PC plots on the bottom of Figure 2 shows that the only
+separation between the two found clusters was really into those who
+scored high overall and low overall on the questions. So, there does not
+seem to be anything specific that seperates these two groups in the
+question data.
 
 \section{Discussion \& Conclusion}\label{discussion-conclusion}
 
-a
+\begin{longtable}[]{@{}rrrrr@{}}
+\caption{Testing whether Logistic Regression Model with 3 Variables is
+Significantly Different}\tabularnewline
+\toprule\noalign{}
+Resid. Df & Resid. Dev & Df & Deviance & Pr(\textgreater Chi) \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Resid. Df & Resid. Dev & Df & Deviance & Pr(\textgreater Chi) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+306 & 317.9011 & NA & NA & NA \\
+286 & 292.7548 & 20 & 25.1463 & 0.1959 \\
+\end{longtable}
+
+To conclude, we successfully made a model that used all the questions in
+the dataset, instead of using two partitions of the questions summed up.
+When comparing the reduced model with the 3 variables we chose, compared
+to the model with every question, age, and gender, we obtain a p-value
+of 0.1959. We have very low evidence that the variables in the model
+other than the three variables we chose are significant, so we have
+successfully narrowed down to a set of variables that can possibly be
+used to optimize screening procedures in the future. When we ran
+hierarchical clustering on the question data, we did not find any
+specific subset of questions that separated the individuals, which is a
+sign that separating the questions into groups is not ideal.
+
+In terms of limitations, a very big caveat with the model with three
+variables is the fact that the predictive ability is not good since it
+just predicts the majority class. However, with only around 300 complete
+observations this is very difficult to do. In terms of future direction,
+we should contact the authors for more clarification regarding any data
+cleaning steps done throughout their analysis for reproduction. As it is
+right now, their results were not able to be reproduced exactly. A third
+possible future direction would be to use a multinomial logistic
+regression model, where instead of two classes we retain all four. This
+would allow us to pool more information together to possibly find more
+significant relationships between the questions.
 
 \newpage
 
@@ -694,12 +724,12 @@ attached base packages:
 [8] base     
 
 other attached packages:
- [1] cluster_2.1.8.2   here_1.0.2        kableExtra_1.4.1  caret_7.1-0      
- [5] lattice_0.22-9    doParallel_1.0.17 iterators_1.0.14  foreach_1.5.2    
- [9] glmnet_5.2        Matrix_1.7-5      car_3.1-5         carData_3.0-6    
-[13] haven_2.5.5       lubridate_1.9.5   forcats_1.0.1     stringr_1.6.0    
-[17] dplyr_1.2.1       purrr_1.2.2       readr_2.2.0       tidyr_1.3.2      
-[21] tibble_3.3.1      ggplot2_4.0.3     tidyverse_2.0.0  
+ [1] patchwork_1.3.2   cluster_2.1.8.2   here_1.0.2        kableExtra_1.4.1 
+ [5] caret_7.1-0       lattice_0.22-9    doParallel_1.0.17 iterators_1.0.14 
+ [9] foreach_1.5.2     glmnet_5.2        Matrix_1.7-5      car_3.1-5        
+[13] carData_3.0-6     haven_2.5.5       lubridate_1.9.5   forcats_1.0.1    
+[17] stringr_1.6.0     dplyr_1.2.1       purrr_1.2.2       readr_2.2.0      
+[21] tidyr_1.3.2       tibble_3.3.1      ggplot2_4.0.3     tidyverse_2.0.0  
 
 loaded via a namespace (and not attached):
  [1] tidyselect_1.2.1    viridisLite_0.4.3   timeDate_4052.112  
@@ -713,19 +743,20 @@ loaded via a namespace (and not attached):
 [25] nnet_7.3-20         grid_4.6.1          stats4_4.6.1       
 [28] future_1.82.0       globals_0.20.0      scales_1.4.0       
 [31] MASS_7.3-65         cli_3.6.6           rmarkdown_2.32     
-[34] generics_0.1.4      otel_0.2.0          rstudioapi_0.19.0  
-[37] future.apply_1.21.0 reshape2_1.4.5      tzdb_0.5.0         
-[40] splines_4.6.1       vctrs_0.7.3         hardhat_1.4.4      
-[43] jsonlite_2.0.0      hms_1.1.4           Formula_1.2-6      
-[46] listenv_1.1.0       systemfonts_1.3.4   gower_1.0.2        
-[49] recipes_1.4.0       glue_1.8.1          parallelly_1.50.0  
-[52] codetools_0.2-20    stringi_1.8.9       shape_1.4.6.1      
-[55] gtable_0.3.6        pillar_1.11.1       htmltools_0.5.9    
-[58] ipred_0.9-16        lava_1.11           R6_2.6.1           
-[61] textshaping_1.0.5   rprojroot_2.1.1     evaluate_1.0.5     
-[64] renv_1.3.1          class_7.3-23        Rcpp_1.1.2         
-[67] svglite_2.2.2       nlme_3.1-169        prodlim_2026.03.11 
-[70] xfun_0.60           pkgconfig_2.0.3    
+[34] ragg_1.5.2          generics_0.1.4      otel_0.2.0         
+[37] rstudioapi_0.19.0   future.apply_1.21.0 reshape2_1.4.5     
+[40] tzdb_0.5.0          splines_4.6.1       vctrs_0.7.3        
+[43] hardhat_1.4.4       jsonlite_2.0.0      gridGraphics_0.5-1 
+[46] hms_1.1.4           Formula_1.2-6       listenv_1.1.0      
+[49] systemfonts_1.3.4   gower_1.0.2         recipes_1.4.0      
+[52] glue_1.8.1          parallelly_1.50.0   codetools_0.2-20   
+[55] stringi_1.8.9       shape_1.4.6.1       gtable_0.3.6       
+[58] pillar_1.11.1       htmltools_0.5.9     ipred_0.9-16       
+[61] lava_1.11           R6_2.6.1            textshaping_1.0.5  
+[64] rprojroot_2.1.1     evaluate_1.0.5      renv_1.3.1         
+[67] class_7.3-23        Rcpp_1.1.2          svglite_2.2.2      
+[70] nlme_3.1-169        prodlim_2026.03.11  xfun_0.60          
+[73] pkgconfig_2.0.3    
 \end{verbatim}
 
 \section{AI-use Disclosure}\label{ai-use-disclosure}

@@ -27,6 +27,8 @@ library(caret)
 library(kableExtra)
 library(here)
 library(cluster)
+library(patchwork)
+
 # uses more threads so the cross-validation for lambda goes faster
 registerDoParallel(cores = detectCores() - 6)
 
@@ -110,6 +112,7 @@ data |>
 Standardized variables should have a mean of 1 and a standard deviation of 1. However, as seen in Table 2, this is not the case for every standardized variable present in the dataset that was presumably used for the analysis.
 
 ## Methods
+### Model used in Paper
 The main model used in the paper was a logistic regression model, where:
 $$
 \begin{aligned}
@@ -119,6 +122,7 @@ $$
 $$
 Note that the Cognitive-Affective Domain variable is the sum of the first 14 questions and the Somatic Domain variable is the sum of the last 7 questions (Items 15-21). The original paper finds that the Cognitive variable is statistically significant at a p-value = 0.001, while the Somatic Domain variable is not statistically significant at a p-value = 0.4.
 
+### Paper Extension
 I propose two alternative approaches to the paper's original logistic model. The first approach is a penalized logistic regression model factoring in all 21 individual questions instead of partitioning the questions into two variables, which the data shows weak evidence for. Since we lose information by summing up two partitions of the questions, it is better to use the question data directly, and then narrow down to which questions specifically are important. This also allows us to hopefully more easily determine how to optimize screening procedures. A second approach would be to see whether or not there are any visible groups that form from clustering the question data, in order to notice any patterns among the individuals who answer the BDI-II test. 
 
 For the penalized logistic regression model we include all of the questions, so I define the model as:
@@ -130,6 +134,9 @@ $$
 I then use LASSO to shrink some of the parameters to 0, which would leave us with the variables that are most significant and less correlated, leaving us with a smaller subset of more important questions. To find lambda, we will use the 1 standard error rule through k-fold cross validation to find the lambda that best optimizes AUC to account for the class-imbalance. 
 
 For the clustering approach, I plan to use hierarchical clustering with complete linkage to allow for more flexibility for the model to find clusters, and I plan to use PCA to visualize the clustering structure this method finds.
+
+### Software and R Packages Used
+I used the [@R:R:2026] software along with many various packages to run this analysis. The packages are: tidyverse [@tidyverse:hadley:2019], haven [@haven:hadley:2025], car [@car:john:2019], doParalell [@doparallel:steve:2022], caret [@caret:kuhn:2008], kableExtra [@kableExtra:hao:2026], here [@here:kirill:2025], cluster [@cluster:martin:2026], and patchwork [@patchwork:thomas:2025].
 
 ## Results
 
@@ -238,8 +245,7 @@ As seen in Table 5, after removing coefficients that were set to 0, we are left 
 #| echo: false
 #| message: false
 #| fig-align: center
-#| fig-cap: "Checking Multicollinearity among Remaining Variables"
-#| layout-ncol: 2
+#| fig-cap: "Silhouette Scores across k Clusters using Hierarchical Clustering (Complete Linkage) with Principal Components Plotted by Cluster Assignments"
 # Select only the questions
 question_data <- data |> 
     select(bdi1r:bdi21r) |> 
@@ -247,7 +253,6 @@ question_data <- data |>
 
 # plot dendrogram of hierarchichal clustering
 hier_clustering <- hclust(dist(scale(question_data)), method = "complete")
-plot(hier_clustering)
 
 # generate silhouette score for every k
 scores <- lapply(c(2:10), function(i) {
@@ -256,17 +261,17 @@ scores <- lapply(c(2:10), function(i) {
 })
 
 # generate plot for silhouette scores across k
-scores |> 
+scores_plot <- scores |> 
     reduce(rbind) |> 
     data.frame() |> 
     ggplot(aes(x = X2, y = X1)) +
     geom_line() +
     geom_point() +
     labs(x = "k Clusters", y = "Silhouette Score", 
-         caption = "Note that only the SCALED data with the 21 questions
-                    was used for clustering in order to purely separate questions") +
+         caption = "Note that only SCALED data with 21 questions
+                    was used clustering in order separate questions") +
     theme_minimal() +
-    ggtitle("Silhouette Score by k using Hierarchical Clustering (Complete Linkage)") +
+    labs(subtitle = "Silhouette Score by k") +
     geom_vline(xintercept = 2, alpha = 0.4, color = "blue") +
     scale_x_continuous(breaks = c(1:10)) +
     theme(panel.grid.minor.x = element_blank())
@@ -283,16 +288,64 @@ pca_data <- pcas$x |>
     select(PC1:PC3) |> 
     cbind(two_clusters)
 
-pca_data |> 
-    ggplot(aes(x = PC1, y = PC2)) +
-    geom_point()
+p1 <- pca_data |> 
+    ggplot(aes(x = PC1, y = PC2, color = as.factor(two_clusters))) +
+    geom_point(size = 0.25) +
+    theme_minimal() +
+    theme(legend.position = "none")
+
+p2 <- pca_data |> 
+    ggplot(aes(x = PC2, y = PC3, color = as.factor(two_clusters))) +
+    geom_point(size = 0.25) +
+    theme_minimal() +
+    theme(legend.position = "none")
+
+p3 <- pca_data |> 
+    ggplot(aes(x = PC1, y = PC3, color = as.factor(two_clusters))) +
+    geom_point(size = 0.25) +
+    theme_minimal() +
+    theme(legend.position = "none")
+
+
+(scores_plot) / (p1 + p2 + p3) | ~plot(hier_clustering, labels = F, xlab = "", main = "")
 
 
 ```
+I used hierarchichal clustering with complete linkage to divide up the questions into an appropriate number of clusters, and using the Silhouette Score and dendrogram found that 2 clusters was appropriate for this model (Figure 2). Since PC1 was negative on every question, looking at the PC plots on the bottom of Figure 2 shows that the only separation between the two found clusters was really into those who scored high overall and low overall on the questions. So, there does not seem to be anything specific that seperates these two groups in the question data.
 
 
 ## Discussion & Conclusion
-a
+
+```{r}
+#| echo: false
+#| message: false
+#| fig-align: center
+#| tbl-cap: "Testing whether Logistic Regression Model with 3 Variables is Significantly Different"
+
+full_data <- data |> 
+    drop_na(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
+    select(Zage_screening, gender, bdi1r:bdi21r, nfc_group) |> 
+    filter(nfc_group %in% c("2", "1")) |> # 2 is no need, 1 is unmet need 
+    mutate(nfc_group = as_factor(nfc_group),
+           nfc_group = relevel(nfc_group, ref = "No need"),
+           gender = as_factor(gender))
+
+# make a model with every single variable included
+full_model <- glm(nfc_group ~ ., data = full_data,
+                  family = "binomial")
+
+# make a model with only bdi5r, bdi17r, and standardized age 
+reduced_model <- glm(nfc_group ~ bdi5r + bdi17r + Zage_screening, data = full_data,
+                     family = "binomial")
+
+# test whether full model performs significantly better than reduced model
+anova(reduced_model, full_model) |> 
+    kable(digits = 4)
+```
+To conclude, we successfully made a model that used all the questions in the dataset, instead of using two partitions of the questions summed up. When comparing the reduced model with the 3 variables we chose, compared to the model with every question, age, and gender, we obtain a p-value of 0.1959. We have very low evidence that the variables in the model other than the three variables we chose are significant, so we have successfully narrowed down to a set of variables that can possibly be used to optimize screening procedures in the future. When we ran hierarchical clustering on the question data, we did not find any specific subset of questions that separated the individuals, which is a sign that separating the questions into groups is not ideal. 
+
+In terms of limitations, a very big caveat with the model with three variables is the fact that the predictive ability is not good since it just predicts the majority class. However, with only around 300 complete observations this is very difficult to do. In terms of future direction, we should contact the authors for more clarification regarding any data cleaning steps done throughout their analysis for reproduction. As it is right now, their results were not able to be reproduced exactly. A third possible future direction would be to use a multinomial logistic regression model, where instead of two classes we retain all four. This would allow us to pool more information together to possibly find more significant relationships between the questions.
+
 
 \newpage
 ## Appendix {.supplementary}

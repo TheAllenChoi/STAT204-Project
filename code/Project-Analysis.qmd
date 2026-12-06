@@ -144,7 +144,7 @@ reduced_model <- glm(nfc_group ~ bdi5r + bdi17r + Zage_screening, data = full_da
                      family = "binomial")
 
 # test whether full model performs significantly better than reduced model
-anova(quick_test, all_test) |> 
+anova(reduced_model, full_model) |> 
     kbl() |> 
     kable_styling()
 ```
