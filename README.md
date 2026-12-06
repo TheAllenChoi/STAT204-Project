@@ -8,9 +8,12 @@ This project uses **renv**, which means that you can easily set up the required 
 │   └── Project-Analysis.qmd (Contains code/output used for paper extension)\
 ├── data\
 │   └── data.sav (Dataset used in the paper)\
-└── Project-Proposal\
-    ├── Project-Proposal.pdf (PDF of the project proposal)\
-    └── Project-Proposal.qmd (.qmd used to generate project proposal)
+├── Project-Proposal\
+│   ├── Project-Proposal.pdf (PDF of the project proposal)\
+│   └── Project-Proposal.qmd (.qmd used to generate project proposal)
+└── Final-Project-Report\
+    ├── Final-Project-Report.pdf (PDF of the final project report)\
+    └── Final-Project-Report.qmd (.qmd used to generate final project report)
 
 ## Article Source: 
 Is type of depressive symptoms associated with patient-perceived need for professional psychological care in depressed individuals with diabetes?
