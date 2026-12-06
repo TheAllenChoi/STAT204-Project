@@ -240,7 +240,7 @@
 \title{\bf STAT 204 Final Project}
 \author{
 Allen Choi\\
-University of California Santa Cruz\\
+University of California, Santa Cruz\\
 }
 \maketitle
 
@@ -289,8 +289,9 @@ age (\textgreater{} 18), and gender (M / F).
 \section{Exploratory Data Analysis}\label{exploratory-data-analysis}
 
 In terms of summary statistics, across all the different psychological
-needs, I reproduced a figure from the paper to see how age and gender
-might differ between the groups.
+needs, I reproduced a figure from the paper (Table 2 in the paper)
+\citep{paper:cite:2019} to see how age and gender might differ between
+the groups.
 
 \begin{longtable}[]{@{}lrrr@{}}
 \caption{Table of Average Age and Proportion Female in
@@ -387,10 +388,12 @@ SD of Z\_age
 0.0313 & 1.0113 & 0.0299 & 0.9893 & 0.0088 & 0.9997 \\
 \end{longtable}
 
-Standardized variables should have a mean of 1 and a standard deviation
+Standardized variables should have a mean of 0 and a standard deviation
 of 1. However, as seen in Table 2, this is not the case for every
 standardized variable present in the dataset that was presumably used
-for the analysis.
+for the analysis. While the standardized age variable was very close to
+expected, the standardized sums for each of the domains was not quite
+what we expect from a standardized variable.
 
 \section{Methods}\label{methods}
 
@@ -660,15 +663,16 @@ Resid. Df & Resid. Dev & Df & Deviance & Pr(\textgreater Chi) \\
 
 To conclude, we successfully made a model that used all the questions in
 the dataset, instead of using two partitions of the questions summed up.
-When comparing the reduced model with the 3 variables we chose, compared
-to the model with every question, age, and gender, we obtain a p-value
-of 0.1959. We have very low evidence that the variables in the model
-other than the three variables we chose are significant, so we have
-successfully narrowed down to a set of variables that can possibly be
-used to optimize screening procedures in the future. When we ran
-hierarchical clustering on the question data, we did not find any
-specific subset of questions that separated the individuals, which is a
-sign that separating the questions into groups is not ideal.
+As shown in Table 7, when comparing the reduced model with the 3
+variables we chose, compared to the model with every question, age, and
+gender, we obtain a p-value of 0.1959. We have very low evidence that
+the variables in the model other than the three variables we chose are
+significant, so we have successfully narrowed down to a set of variables
+that can possibly be used to optimize screening procedures in the
+future. When we ran hierarchical clustering on the question data, we did
+not find any specific subset of questions that separated the
+individuals, which is a sign that separating the questions into groups
+is not ideal.
 
 In terms of limitations, a very big caveat with the model with three
 variables is the fact that the predictive ability is not good since it
